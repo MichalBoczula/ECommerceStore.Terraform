@@ -184,14 +184,14 @@ run "switch_api_to_internal_agent" {
   }
 }
 
-run "deploy_hosted_candidate_before_switching_api" {
+run "deploy_hosted_candidate_from_public_docker_hub_before_switching_api" {
   command = plan
 
   variables {
     ba_hosted_agent = {
       project_endpoint      = "https://synthetic.services.ai.azure.com/api/projects/store-dev/"
       project_resource_id   = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/projects/store-dev"
-      image_uri             = "synthetic.azurecr.io/ba-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      image_uri             = "docker.io/synthetic/ba-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       model_deployment_name = "synthetic-chat"
       rai_policy_id         = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/raiPolicies/sample"
     }
@@ -202,12 +202,13 @@ run "deploy_hosted_candidate_before_switching_api" {
       azapi_data_plane_resource.ba_hosted_agent[0].parent_id == "synthetic.services.ai.azure.com/api/projects/store-dev" &&
       azapi_data_plane_resource.ba_hosted_agent[0].body.definition.kind == "hosted" &&
       azapi_data_plane_resource.ba_hosted_agent[0].body.definition.container_configuration.image == var.ba_hosted_agent.image_uri &&
+      !contains(keys(azapi_data_plane_resource.ba_hosted_agent[0].body.definition.container_configuration), "registry_connection_id") &&
       azapi_data_plane_resource.ba_hosted_agent[0].body.definition.rai_config.rai_policy_name == var.ba_hosted_agent.rai_policy_id &&
       azapi_data_plane_resource.ba_hosted_agent[0].body.definition.environment_variables.MODEL_DEPLOYMENT_NAME == var.ba_hosted_agent.model_deployment_name &&
       azurerm_role_assignment.ba_hosted_agent_consumer[0].scope == var.ba_hosted_agent.project_resource_id &&
       azurerm_role_assignment.ba_hosted_agent_consumer[0].role_definition_name == "Foundry Agent Consumer"
     )
-    error_message = "The candidate must use the pinned ACR image, Foundry project, guardrail and model."
+    error_message = "The hosted candidate must use the pinned public Docker Hub image, Foundry project, guardrail and model without a registry connection."
   }
 
   assert {

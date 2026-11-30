@@ -1,5 +1,5 @@
 variable "ba_hosted_agent" {
-  description = "Optional Hosted Agent deployment using an existing Foundry project, model, guardrail and ACR. BA API promotion is configured separately in ba_runtime."
+  description = "Optional Hosted Agent deployment using an existing Foundry project, model, guardrail and digest-pinned image. BA API promotion is configured separately in ba_runtime."
   type = object({
     project_endpoint       = string
     project_resource_id    = string
@@ -14,12 +14,12 @@ variable "ba_hosted_agent" {
     condition = var.ba_hosted_agent == null ? true : (
       can(regex("^https://[a-z0-9-]+\\.services\\.ai\\.azure\\.com/api/projects/[A-Za-z0-9_-]+/?$", var.ba_hosted_agent.project_endpoint)) &&
       can(regex("(?i)^/subscriptions/[^/]+/resourcegroups/[^/]+/providers/Microsoft\\.CognitiveServices/accounts/[^/]+/projects/[^/]+$", var.ba_hosted_agent.project_resource_id)) &&
-      can(regex("^[a-z0-9][a-z0-9-]*\\.azurecr\\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$", var.ba_hosted_agent.image_uri)) &&
+      can(regex("^(docker\\.io/[a-z0-9._-]+/[a-z0-9._-]+|[a-z0-9][a-z0-9-]*\\.azurecr\\.io/[a-z0-9._/-]+)@sha256:[0-9a-f]{64}$", var.ba_hosted_agent.image_uri)) &&
       try(length(trimspace(var.ba_hosted_agent.model_deployment_name)) > 0, false) &&
       can(regex("(?i)^/subscriptions/[^/]+/resourcegroups/[^/]+/providers/Microsoft\\.CognitiveServices/accounts/[^/]+/raiPolicies/[^/]+$", var.ba_hosted_agent.rai_policy_id)) &&
       (var.ba_hosted_agent.registry_connection_id == null ? true : try(length(trimspace(var.ba_hosted_agent.registry_connection_id)) > 0, false))
     )
-    error_message = "Provide a Foundry project endpoint and ARM ID, an ACR image pinned by digest, a model deployment and the full ARM ID of an existing RAI policy."
+    error_message = "Provide a Foundry project endpoint and ARM ID, a Docker Hub or ACR image pinned by digest, a model deployment and the full ARM ID of an existing RAI policy."
   }
 }
 

@@ -73,37 +73,23 @@ Review the saved Terraform plan before apply. After apply, grant the `ba_princip
 
 ## Release a Hosted Agent in Foundry
 
-### 1. Prepare the Foundry project and ACR
+### 1. Prepare the Foundry project and public image
 
-Use an existing Foundry project that supports Hosted Agents and has a Responses API model deployment, an account-scoped content safety policy, and access to an Azure Container Registry (ACR). Your deployment identity needs Foundry Project Manager permissions and permission to assign roles on the project. Give the project's managed identity image pull access on ACR. Use **Container Registry Repository Reader** for an ABAC-enabled registry or **AcrPull** for a registry in RBAC-only mode.
+Use an existing Foundry project that supports Hosted Agents and has a Responses API model deployment and an account-scoped content safety policy. Your deployment identity needs Foundry Project Manager permissions and permission to assign roles on the project.
 
 In the Foundry project's tracing settings, connect `appi-ecommercestore-dev` or verify it is already connected. It sends telemetry to `law-ecommercestore-dev`. Use a separate Foundry project if a shared project already sends traces to a different Application Insights resource. See [Foundry trace ingestion](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication) for the roles required when the connection uses Entra authentication.
 
-Copy the agent's `linux/amd64` Docker Hub digest from its `image-reference` artifact or publish job. In the PowerShell session you use for deployment, import that exact image and use the ACR reference Terraform will deploy.
-
-```powershell
-$registry = '<ACR resource name>'
-$digest = '<sha256 digest from BA Agent image-reference>'
-$tag = "ecommerce-store-ba-agent:$($digest.Substring(7))"
-$source = "docker.io/mb0101/ecommerce-store-ba-agent@$digest"
-az acr import --name $registry --source $source --image $tag
-if ($LASTEXITCODE -ne 0) { throw 'ACR import failed.' }
-$acrDigest = az acr repository show --name $registry --image $tag --query digest -o tsv
-if ($LASTEXITCODE -ne 0 -or $acrDigest -cne $digest) { throw 'ACR digest does not match the release.' }
-$loginServer = az acr show --name $registry --query loginServer -o tsv
-if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the ACR login server.' }
-"${loginServer}/ecommerce-store-ba-agent@$acrDigest"
-```
+Copy the agent's public `linux/amd64` Docker Hub reference from the CI `image-reference` artifact. The Foundry REST schema allows a public image with `registry_connection_id` omitted. Verify that Foundry can pull the image in this project during the candidate deployment. See the [Foundry container configuration](https://learn.microsoft.com/en-us/azure/foundry/reference/rest/agents-get-agent).
 
 ### 2. Deploy and verify the agent
 
-Add this block to your local `terraform.tfvars`. Keep your current `app_images.ba` and `ba_runtime` settings while deploying the candidate.
+Add this block to your local `terraform.tfvars`. Keep your current `app_images.ba`, `ba_runtime`, and any existing `app_images.ba_agent` and `ba_agent_runtime` values while deploying the candidate.
 
 ```hcl
 ba_hosted_agent = {
   project_endpoint      = "https://example.services.ai.azure.com/api/projects/store-dev"
   project_resource_id   = "/subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.CognitiveServices/accounts/example/projects/store-dev"
-  image_uri             = "<ACR digest reference printed above>"
+  image_uri             = "docker.io/mb0101/ecommerce-store-ba-agent@sha256:cc9dff4916711b5ea6a24f0776f5993d2924deb4619dc3453e297ac58de02fad"
   model_deployment_name = "gpt-6-luna"
   rai_policy_id         = "/subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.CognitiveServices/accounts/example/raiPolicies/<policy>"
   # registry_connection_id = "<Foundry connection name or ID, if required by the registry>"
@@ -118,7 +104,7 @@ az rest --method get --url "https://management.azure.com$accountId/raiPolicies?a
 
 Run `terraform plan "-out=ba-agent-dev.tfplan"` with the usual DEV variables. Review the saved plan for the new hosted agent and the BA API identity's **Foundry Agent Consumer** assignment. Apply that reviewed plan with `terraform apply "ba-agent-dev.tfplan"`.
 
-Read the candidate version once and check that it is `active` and references the imported image.
+Read the candidate version once and check that it is `active` and references the expected Docker Hub digest. If provisioning fails, use the version's error details in Foundry to diagnose image access and keep the API on its current configuration.
 
 ```powershell
 $project = '<Foundry project endpoint>'
@@ -142,3 +128,5 @@ Replace `app_images.ba` with the hosted-capable **BA API** release digest from i
 ```
 
 Make a fresh saved plan and apply it after review. Run BA's `POST /mobile-phones` modeling scenario and check the draft, FigJam link, Jira publication and Application Insights traces in the DEV workspace. To roll back, restore the previous `app_images.ba` and `ba_runtime` values and apply a new plan. Keep the Hosted Agent configuration to retain its versions.
+
+If you are migrating from Container Apps, remove `app_images.ba_agent` and `ba_agent_runtime` in a separate plan after the end-to-end run succeeds and when that fallback is no longer needed.
