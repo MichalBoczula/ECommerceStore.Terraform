@@ -7,6 +7,7 @@ app_images = {}
 # Then configure ba_runtime as shown in the BA deployment guide.
 # Supply TF_VAR_ba_api_key, TF_VAR_ba_mongodb_uri and TF_VAR_ba_jira_api_token through the environment.
 # To release the optional BA Hosted Agent, see docs/ba-deployment.md.
+# For an internal BA Agent from Docker Hub, add app_images.ba_agent and ba_agent_runtime.
 
 # For QA, Agent Orchestrator and MCP, see docs/agents-deployment.md.
 

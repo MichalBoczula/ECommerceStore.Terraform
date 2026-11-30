@@ -143,6 +143,17 @@
         "url": "https://github.com/MichalBoczula/ECommerceStore.BA/actions/runs/45735680474"
       }
     },
+    "ba_agent": {
+      "repository": "MichalBoczula/ECommerceStore.BA.Agent",
+      "commitSha": "594f673b5dfd91425ab86c9a094d26a7ebb7e61b",
+      "imageReference": "docker.io/mb0101/ecommerce-store-ba-agent@sha256:cc9dff4916711b5ea6a24f0776f5993d2924deb4619dc3453e297ac58de02fad",
+      "publication": {
+        "runId": 46320637120,
+        "runAttempt": 1,
+        "jobId": 141528107159,
+        "url": "https://github.com/MichalBoczula/ECommerceStore.BA.Agent/actions/runs/46320637120"
+      }
+    },
     "qa": {
       "repository": "MichalBoczula/ECommerceStore.QA",
       "commitSha": "2bb098c66147e7ca2cc3e9271c85a6bd9b60334d",
