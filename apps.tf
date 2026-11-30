@@ -177,6 +177,14 @@ locals {
         BA_KNOWLEDGE_API_KEY = "knowledge-api-key"
       }
     }
+    ba_agent = {
+      port       = 8088
+      live_path  = "/readiness"
+      ready_path = "/readiness"
+      env        = local.ba_container_agent_env
+      secrets    = {}
+      secret_env = {}
+    }
     qa = {
       port       = 8080
       live_path  = "/health/live"
@@ -276,7 +284,7 @@ resource "azurerm_container_app" "app" {
   tags                         = local.tags
 
   dynamic "identity" {
-    for_each = each.key == "ba" || (each.key == "knowledge_api" && var.knowledge_foundry_agent != null) ? [1] : []
+    for_each = contains(["ba", "ba_agent"], each.key) || (each.key == "knowledge_api" && var.knowledge_foundry_agent != null) ? [1] : []
     content {
       type = "SystemAssigned"
     }
@@ -312,9 +320,8 @@ resource "azurerm_container_app" "app" {
     }
   }
 
-  # Orchestrator Web forwards authenticated requests to its internal API.
   ingress {
-    external_enabled           = each.key == "pact" ? var.pact_ingress_external : each.key != "agent_orchestrator_api"
+    external_enabled           = each.key == "pact" ? var.pact_ingress_external : !contains(["agent_orchestrator_api", "ba_agent"], each.key)
     allow_insecure_connections = false
     target_port                = local.app_config[each.key].port
     transport                  = "http"
@@ -342,11 +349,10 @@ resource "azurerm_container_app" "app" {
     }
 
     container {
-      name  = replace(each.key, "_", "-")
-      image = each.value
-      # Orders renders PDFs; Pact runs bounded comparisons and verification matrices.
-      cpu    = contains(["orders", "pact"], each.key) ? 0.5 : 0.25
-      memory = contains(["orders", "pact"], each.key) ? "1Gi" : "0.5Gi"
+      name   = replace(each.key, "_", "-")
+      image  = each.value
+      cpu    = contains(["orders", "pact", "ba_agent"], each.key) ? 0.5 : 0.25
+      memory = contains(["orders", "pact", "ba_agent"], each.key) ? "1Gi" : "0.5Gi"
 
       dynamic "env" {
         for_each = merge(
@@ -424,6 +430,14 @@ resource "azurerm_container_app" "app" {
         false
       )
       error_message = "Hosted BA requires ba_hosted_agent and the same Foundry project and hosted agent name as that deployment."
+    }
+    precondition {
+      condition     = each.key != "ba_agent" || var.ba_agent_runtime != null
+      error_message = "BA Agent on Container Apps requires ba_agent_runtime with a Foundry project and model deployment."
+    }
+    precondition {
+      condition     = each.key != "ba" || !local.ba_uses_container_agent || (contains(keys(var.app_images), "ba_agent") && var.ba_agent_runtime != null)
+      error_message = "Container Apps mode for BA API requires a deployed app_images.ba_agent with ba_agent_runtime."
     }
     precondition {
       condition = each.key != "qa" || (

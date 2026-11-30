@@ -86,6 +86,104 @@ run "ba_uses_a_pinned_agent_and_runtime_secrets" {
   }
 }
 
+run "deploy_internal_agent_with_prompt_api" {
+  command = plan
+
+  variables {
+    app_images = {
+      knowledge_api = "docker.io/synthetic/knowledge-api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ba            = "docker.io/synthetic/ba@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ba_agent      = "docker.io/synthetic/ba-agent@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+    ba_agent_runtime = {
+      project_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/projects/store-dev"
+    }
+  }
+
+  assert {
+    condition = (
+      length(azapi_data_plane_resource.ba_hosted_agent) == 0 &&
+      one(azurerm_container_app.app["ba_agent"].identity).type == "SystemAssigned" &&
+      !one(azurerm_container_app.app["ba_agent"].ingress).external_enabled &&
+      one(azurerm_container_app.app["ba_agent"].ingress).target_port == 8088 &&
+      one(azurerm_container_app.app["ba_agent"].template[0].container[0].readiness_probe).path == "/readiness" &&
+      azurerm_container_app.app["ba_agent"].template[0].container[0].image == var.app_images.ba_agent &&
+      azurerm_role_assignment.ba_agent_responses[0].scope == var.ba_agent_runtime.project_resource_id &&
+      endswith(azurerm_role_assignment.ba_agent_responses[0].role_definition_id, "/142bfaed-a13f-4c2d-bed2-6db62c4a1009")
+    )
+    error_message = "The internal agent must use the Docker Hub digest, expose readiness on port 8088 and receive project-level inference permissions."
+  }
+
+  assert {
+    condition = (
+      alltrue([
+        for name, value in {
+          FOUNDRY_PROJECT_ENDPOINT = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+          MODEL_DEPLOYMENT_NAME    = "gpt-6-luna"
+          FOUNDRY_AGENT_VERSION    = split("@sha256:", var.app_images.ba_agent)[1]
+          } : anytrue([
+            for env in azurerm_container_app.app["ba_agent"].template[0].container[0].env :
+            env.name == name && env.value == value
+        ])
+      ]) &&
+      anytrue([
+        for env in azurerm_container_app.app["ba_agent"].template[0].container[0].env :
+        env.name == "APPLICATIONINSIGHTS_CONNECTION_STRING" && env.secret_name == "application-insights"
+      ]) &&
+      alltrue([
+        for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+        !contains(["BA_FOUNDRY_AGENT_MODE", "BA_PROCESS_AGENT_URL"], env.name)
+      ])
+    )
+    error_message = "The agent must receive the model, release and telemetry settings without switching the API."
+  }
+}
+
+run "switch_api_to_internal_agent" {
+  command = plan
+
+  variables {
+    app_images = {
+      knowledge_api = "docker.io/synthetic/knowledge-api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ba            = "docker.io/synthetic/ba@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ba_agent      = "docker.io/synthetic/ba-agent@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+    ba_agent_runtime = {
+      project_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/projects/store-dev"
+    }
+    ba_runtime = {
+      foundry_project_endpoint = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+      foundry_agent_version    = "2"
+      foundry_agent_mode       = "container_app"
+      jira_site_url            = "https://synthetic.atlassian.net"
+      jira_email               = "ba@example.test"
+      jira_project_key         = "STORE"
+      jira_issue_type_id       = "10001"
+    }
+  }
+
+  assert {
+    condition = (
+      alltrue([
+        for name, value in {
+          BA_PROCESS_AGENT_URL     = "http://ca-ecommercestore-ba-agent-dev"
+          BA_FOUNDRY_AGENT_MODE    = "container_app"
+          BA_FOUNDRY_AGENT_NAME    = "ca-ecommercestore-ba-agent-dev"
+          BA_FOUNDRY_AGENT_VERSION = split("@sha256:", var.app_images.ba_agent)[1]
+          } : anytrue([
+            for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+            env.name == name && env.value == value
+        ])
+      ]) &&
+      anytrue([
+        for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+        env.name == "APPLICATIONINSIGHTS_CONNECTION_STRING" && env.secret_name == "application-insights"
+      ])
+    )
+    error_message = "The API must use the internal agent address and OCI digest with DEV telemetry enabled."
+  }
+}
+
 run "deploy_hosted_candidate_before_switching_api" {
   command = plan
 

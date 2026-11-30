@@ -1,5 +1,53 @@
 # Business Analyst on DEV
 
+## Deploy the BA Agent on Azure Container Apps
+
+The internal BA Agent app pulls its published image from Docker Hub and uses the existing Foundry project for model inference. Terraform assigns its managed identity **Foundry Project Runtime User** on that project. The API calls the agent over Container Apps service discovery. The DEV Container Apps environment is the network boundary for this endpoint.
+
+### 1. Deploy the agent
+
+Add the agent image to the existing `app_images` map. Keep the current BA API image and its prompt-agent settings for this deployment.
+
+```hcl
+ba_agent = "docker.io/mb0101/ecommerce-store-ba-agent@sha256:cc9dff4916711b5ea6a24f0776f5993d2924deb4619dc3453e297ac58de02fad"
+```
+
+Look up the ARM ID of the project used by the model. For the existing DEV project:
+
+```powershell
+$account = 'oai-ai-meeting-assistant-dev'
+$project = 'ai-meeting-assistant-mb'
+$accountId = az cognitiveservices account list --query "[?name=='$account'].id | [0]" -o tsv
+if ($LASTEXITCODE -ne 0 -or !$accountId) { throw 'Foundry account not found.' }
+$group = ($accountId -split '/')[4]
+az cognitiveservices account project list --name $account --resource-group $group --query "[?name=='$project'].id | [0]" -o tsv
+```
+
+Add the runtime configuration to the top level of `terraform.tfvars`:
+
+```hcl
+ba_agent_runtime = {
+  project_resource_id   = "<Foundry project ARM ID from the command>"
+  model_deployment_name = "gpt-6-luna"
+}
+```
+
+If you prepared a `ba_hosted_agent` template for a Foundry-hosted deployment and never applied it, remove that block and its auto-loaded file before proceeding.
+
+Load the existing environment's credentials and run `terraform plan -input=false "-out=ba-agent-dev.tfplan"`. The agent plan adds `azurerm_container_app.app["ba_agent"]` and `azurerm_role_assignment.ba_agent_responses[0]`. Apply the reviewed plan. Confirm the new revision is healthy before switching the API:
+
+```powershell
+az containerapp revision list -g rg-ecommercestore-dev -n ca-ecommercestore-ba-agent-dev -o table
+```
+
+The API will reach the agent at `http://ca-ecommercestore-ba-agent-dev` from the same environment. You can also use `az containerapp exec` on the agent and check `http://127.0.0.1:8088/readiness` from its shell. Readiness checks the server. A BA run in the next step checks Foundry inference and the output contract.
+
+### 2. Switch BA API
+
+Set `app_images.ba` to the immutable image from the BA API CI release that adds `container_app` mode. Set `foundry_agent_mode = "container_app"` inside the existing `ba_runtime` block. Terraform supplies the internal URL and uses the deployed agent image's digest as the draft's agent version.
+
+Make and review a new saved plan, then apply it. Run the existing `POST /mobile-phones` modeling scenario through BA API. Verify the draft and LiveDocs sources, then look for the matching `ba.container_app_agent` and `ba.generate_draft` spans in `appi-ecommercestore-dev`. To roll back, restore the previous API image and `foundry_agent_mode = "prompt"`, then plan and apply.
+
 ## Legacy prompt agent
 
 Keep every current `app_images` entry and add `ba` using the immutable Docker Hub reference from the BA workflow's `image-reference` artifact. The Knowledge API uses its Azure runtime and pinned LiveDocs index.
@@ -23,7 +71,7 @@ Set `TF_VAR_ba_api_key`, `TF_VAR_ba_mongodb_uri` and `TF_VAR_ba_jira_api_token` 
 
 Review the saved Terraform plan before apply. After apply, grant the `ba_principal_id` output **Azure AI User** on the Foundry project that contains the saved BA prompt agent. Retrieve the HTTPS URL from `app_urls.ba`. Set the same BA caller key for the CLI or supported MCP client. The BA repository's workflow guide covers the `CreateMobilePhone` acceptance run and the published QA handoff.
 
-## Release a Hosted Agent
+## Release a Hosted Agent in Foundry
 
 ### 1. Prepare the Foundry project and ACR
 
