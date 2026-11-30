@@ -285,7 +285,7 @@ resource "azurerm_container_app" "app" {
   dynamic "secret" {
     for_each = merge(
       local.app_config[each.key].secrets,
-      contains(local.checkout_telemetry_apps, each.key) ? {
+      contains(local.application_insights_apps, each.key) ? {
         (local.application_insights_secret_name) = azurerm_application_insights.store.connection_string
       } : {},
     )
@@ -364,7 +364,7 @@ resource "azurerm_container_app" "app" {
       dynamic "env" {
         for_each = merge(
           local.app_config[each.key].secret_env,
-          contains(local.checkout_telemetry_apps, each.key) ? {
+          contains(local.application_insights_apps, each.key) ? {
             APPLICATIONINSIGHTS_CONNECTION_STRING = local.application_insights_secret_name
           } : {},
         )
@@ -415,6 +415,15 @@ resource "azurerm_container_app" "app" {
         var.ba_mongodb_uri != null && var.ba_jira_api_token != null
       )
       error_message = "BA requires live Knowledge API, Foundry and Jira configuration, MongoDB, and the BA, Knowledge and Jira credentials."
+    }
+    precondition {
+      condition = each.key != "ba" || !local.ba_uses_hosted_agent || try(
+        var.ba_runtime.foundry_agent_name == local.ba_hosted_agent_name &&
+        trimsuffix(var.ba_runtime.foundry_project_endpoint, "/") == local.ba_hosted_project_endpoint &&
+        local.ba_hosted_project_endpoint != null,
+        false
+      )
+      error_message = "Hosted BA requires ba_hosted_agent and the same Foundry project and hosted agent name as that deployment."
     }
     precondition {
       condition = each.key != "qa" || (

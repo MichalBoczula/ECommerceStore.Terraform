@@ -72,4 +72,102 @@ run "ba_uses_a_pinned_agent_and_runtime_secrets" {
     ])
     error_message = "All BA credentials must use Container App secret references."
   }
+
+  assert {
+    condition = (
+      length(azapi_data_plane_resource.ba_hosted_agent) == 0 &&
+      length(azurerm_role_assignment.ba_hosted_agent_consumer) == 0 &&
+      alltrue([
+        for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+        !contains(["BA_FOUNDRY_AGENT_MODE", "APPLICATIONINSIGHTS_CONNECTION_STRING"], env.name)
+      ])
+    )
+    error_message = "Existing prompt-agent deployments must not require hosted-agent resources or settings."
+  }
+}
+
+run "deploy_hosted_candidate_before_switching_api" {
+  command = plan
+
+  variables {
+    ba_hosted_agent = {
+      project_endpoint      = "https://synthetic.services.ai.azure.com/api/projects/store-dev/"
+      project_resource_id   = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/projects/store-dev"
+      image_uri             = "synthetic.azurecr.io/ba-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      model_deployment_name = "synthetic-chat"
+      rai_policy_id         = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/raiPolicies/sample"
+    }
+  }
+
+  assert {
+    condition = (
+      azapi_data_plane_resource.ba_hosted_agent[0].parent_id == "synthetic.services.ai.azure.com/api/projects/store-dev" &&
+      azapi_data_plane_resource.ba_hosted_agent[0].body.definition.kind == "hosted" &&
+      azapi_data_plane_resource.ba_hosted_agent[0].body.definition.container_configuration.image == var.ba_hosted_agent.image_uri &&
+      azapi_data_plane_resource.ba_hosted_agent[0].body.definition.rai_config.rai_policy_name == var.ba_hosted_agent.rai_policy_id &&
+      azapi_data_plane_resource.ba_hosted_agent[0].body.definition.environment_variables.MODEL_DEPLOYMENT_NAME == var.ba_hosted_agent.model_deployment_name &&
+      azurerm_role_assignment.ba_hosted_agent_consumer[0].scope == var.ba_hosted_agent.project_resource_id &&
+      azurerm_role_assignment.ba_hosted_agent_consumer[0].role_definition_name == "Foundry Agent Consumer"
+    )
+    error_message = "The candidate must use the pinned ACR image, Foundry project, guardrail and model."
+  }
+
+  assert {
+    condition = (
+      azurerm_container_app.app["ba"].template[0].container[0].image == var.app_images.ba &&
+      anytrue([
+        for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+        env.name == "BA_FOUNDRY_AGENT_NAME" && env.value == "ecommerce-business-analyst"
+      ]) &&
+      alltrue([
+        for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+        !contains(["BA_FOUNDRY_AGENT_MODE", "APPLICATIONINSIGHTS_CONNECTION_STRING"], env.name)
+      ])
+    )
+    error_message = "Creating the candidate must not switch the existing BA API."
+  }
+}
+
+run "promote_a_pinned_hosted_agent_version" {
+  command = plan
+
+  variables {
+    ba_hosted_agent = {
+      project_endpoint      = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+      project_resource_id   = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/projects/store-dev"
+      image_uri             = "synthetic.azurecr.io/ba-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      model_deployment_name = "synthetic-chat"
+      rai_policy_id         = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/sample/providers/Microsoft.CognitiveServices/accounts/synthetic/raiPolicies/sample"
+    }
+    ba_runtime = {
+      foundry_project_endpoint = "https://synthetic.services.ai.azure.com/api/projects/store-dev/"
+      foundry_agent_name       = "ecommerce-business-analyst-hosted"
+      foundry_agent_mode       = "hosted"
+      foundry_agent_version    = "3"
+      jira_site_url            = "https://synthetic.atlassian.net"
+      jira_email               = "ba@example.test"
+      jira_project_key         = "STORE"
+      jira_issue_type_id       = "10001"
+    }
+  }
+
+  assert {
+    condition = (
+      alltrue([
+        for name, value in {
+          BA_FOUNDRY_AGENT_MODE    = "hosted"
+          BA_FOUNDRY_AGENT_NAME    = "ecommerce-business-analyst-hosted"
+          BA_FOUNDRY_AGENT_VERSION = "3"
+          } : anytrue([
+            for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+            env.name == name && env.value == value
+        ])
+      ]) &&
+      anytrue([
+        for env in azurerm_container_app.app["ba"].template[0].container[0].env :
+        env.name == "APPLICATIONINSIGHTS_CONNECTION_STRING" && env.secret_name == "application-insights"
+      ])
+    )
+    error_message = "The promoted API must use the tested version and export its traces to the DEV workspace."
+  }
 }

@@ -6,6 +6,7 @@ app_images = {}
 # Add app_images.ba using the BA image-reference artifact when preparing BA/06.
 # Then configure ba_runtime as shown in the BA deployment guide.
 # Supply TF_VAR_ba_api_key, TF_VAR_ba_mongodb_uri and TF_VAR_ba_jira_api_token through the environment.
+# To release the optional BA Hosted Agent, see docs/ba-deployment.md.
 
 # For QA, Agent Orchestrator and MCP, see docs/agents-deployment.md.
 

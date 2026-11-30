@@ -4,6 +4,7 @@ variable "ba_runtime" {
     foundry_project_endpoint = string
     foundry_agent_version    = string
     foundry_agent_name       = optional(string, "ecommerce-business-analyst")
+    foundry_agent_mode       = optional(string, "prompt")
     jira_site_url            = string
     jira_api_url             = optional(string)
     jira_email               = string
@@ -17,13 +18,15 @@ variable "ba_runtime" {
       can(regex("^https://[a-z0-9-]+\\.services\\.ai\\.azure\\.com/api/projects/[A-Za-z0-9_-]+/?$", var.ba_runtime.foundry_project_endpoint)) &&
       can(regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$", var.ba_runtime.foundry_agent_name)) &&
       try(length(trimspace(var.ba_runtime.foundry_agent_version)) > 0, false) &&
+      contains(["prompt", "hosted"], var.ba_runtime.foundry_agent_mode) &&
+      (var.ba_runtime.foundry_agent_mode != "hosted" || can(regex("^[1-9][0-9]*$", var.ba_runtime.foundry_agent_version))) &&
       can(regex("^https://[a-z0-9.-]+/?$", var.ba_runtime.jira_site_url)) &&
       (var.ba_runtime.jira_api_url == null ? true : can(regex("^https://api\\.atlassian\\.com/ex/jira/[a-zA-Z0-9-]+/?$", var.ba_runtime.jira_api_url))) &&
       try(length(trimspace(var.ba_runtime.jira_email)) > 0, false) &&
       can(regex("^[A-Z][A-Z0-9_]*$", var.ba_runtime.jira_project_key)) &&
       can(regex("^[0-9]+$", var.ba_runtime.jira_issue_type_id))
     )
-    error_message = "BA requires a Foundry project URL and agent version plus a valid Jira Cloud site, identity, project and issue type."
+    error_message = "BA requires a Foundry project URL, a prompt or hosted agent with a pinned version, and a valid Jira Cloud site, identity, project and issue type."
   }
 }
 
@@ -64,6 +67,8 @@ variable "ba_jira_api_token" {
 }
 
 locals {
+  ba_uses_hosted_agent = try(var.ba_runtime.foundry_agent_mode == "hosted", false)
+
   ba_env = var.ba_runtime == null ? {} : merge({
     BA_KNOWLEDGE_API_URL        = "http://${local.app_names.knowledge_api}"
     BA_FOUNDRY_PROJECT_ENDPOINT = var.ba_runtime.foundry_project_endpoint
@@ -75,5 +80,7 @@ locals {
     BA_JIRA_ISSUE_TYPE_ID       = var.ba_runtime.jira_issue_type_id
     }, var.ba_runtime.jira_api_url == null ? {} : {
     BA_JIRA_API_URL = var.ba_runtime.jira_api_url
-  })
+    }, local.ba_uses_hosted_agent ? {
+    BA_FOUNDRY_AGENT_MODE = "hosted"
+  } : {})
 }

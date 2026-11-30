@@ -1,5 +1,6 @@
 locals {
   checkout_telemetry_apps          = toset(["bff", "orders", "payments", "products"])
+  application_insights_apps        = local.ba_uses_hosted_agent ? setunion(local.checkout_telemetry_apps, ["ba"]) : local.checkout_telemetry_apps
   application_insights_secret_name = "application-insights"
 }
 

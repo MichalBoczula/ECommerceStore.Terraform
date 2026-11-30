@@ -44,7 +44,7 @@ output "app_urls" {
 }
 
 output "ba_principal_id" {
-  description = "Grant this BA managed identity Azure AI User on the configured Foundry project."
+  description = "Managed identity of BA API. Grant Foundry User for a legacy prompt agent. The hosted agent configuration manages its own invoker role."
   value       = try(azurerm_container_app.app["ba"].identity[0].principal_id, null)
 }
 
