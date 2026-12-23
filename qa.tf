@@ -33,3 +33,32 @@ variable "qa_e2e_github_token" {
     error_message = "Supply a nonblank GitHub token for QA or leave the input unset."
   }
 }
+
+variable "qa_runtime" {
+  description = "Promote the QA API only after smoke testing an active hosted version."
+  type = object({
+    foundry_project_endpoint = string
+    foundry_agent_name       = optional(string, "ecommerce-quality-assurance-hosted")
+    foundry_agent_version    = string
+  })
+  default = null
+
+  validation {
+    condition = var.qa_runtime == null ? true : try(
+      contains(keys(var.app_images), "qa") &&
+      var.qa_runtime.foundry_agent_name == local.qa_hosted_agent_name &&
+      trimsuffix(var.qa_runtime.foundry_project_endpoint, "/") == local.qa_hosted_project_endpoint &&
+      can(regex("^[1-9][0-9]*$", var.qa_runtime.foundry_agent_version)),
+      false
+    )
+    error_message = "Use app_images.qa, the managed QA Hosted Agent project and name, and a tested positive version."
+  }
+}
+
+locals {
+  qa_foundry_env = var.qa_runtime == null ? {} : {
+    QA_FOUNDRY_PROJECT_ENDPOINT = trimsuffix(var.qa_runtime.foundry_project_endpoint, "/")
+    QA_FOUNDRY_AGENT_NAME       = var.qa_runtime.foundry_agent_name
+    QA_FOUNDRY_AGENT_VERSION    = var.qa_runtime.foundry_agent_version
+  }
+}
