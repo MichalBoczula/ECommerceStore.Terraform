@@ -189,10 +189,10 @@ locals {
       port       = 8080
       live_path  = "/health/live"
       ready_path = "/health/ready"
-      env = {
+      env = merge({
         QA_BA_API_URL       = "http://${local.app_names.ba}"
         QA_MONGODB_DATABASE = "ecommerce_store_qa"
-      }
+      }, local.qa_foundry_env)
       secrets = {
         "qa-api-key"          = var.qa_api_key
         "qa-mongodb-uri"      = var.qa_mongodb_uri != null ? var.qa_mongodb_uri : local.users_connection_string
@@ -284,7 +284,7 @@ resource "azurerm_container_app" "app" {
   tags                         = local.tags
 
   dynamic "identity" {
-    for_each = contains(["ba", "ba_agent"], each.key) || (each.key == "knowledge_api" && var.knowledge_foundry_agent != null) ? [1] : []
+    for_each = contains(["ba", "ba_agent"], each.key) || (each.key == "qa" && var.qa_hosted_agent != null) || (each.key == "knowledge_api" && var.knowledge_foundry_agent != null) ? [1] : []
     content {
       type = "SystemAssigned"
     }
