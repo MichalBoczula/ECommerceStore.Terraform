@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "fe7b4b2cd592bd9f006589905fe4625634fdfe0b7d5f4f3ba8a75cb55084d906",
+  "apiCommit": "500b1ec51769aca9c0e8b01ba6abfc0897c0e40f",
+  "livedocsCommit": "ce5a8a496a674e58240a498485290c964c051cb9",
+  "publicationRun": 43335399859,
+  "image": "docker.io/mb0101/ecommerce-store-knowledge-assistant-api@sha256:f1b7ed6711e58944614b9d727db7d24e46be97ea5af6753543976e2e43c797b7",
+  "livedocsImage": "docker.io/mb0101/ecommerce-store-livedocs@sha256:5d43375f2d12132e8d45f8f53fb1f04079e43afcdf3a2094eaf1a604d0209f9f",
+  "searchEndpoint": "https://srch-ecommercestore-knowledge-mb261024.search.windows.net",
+  "snapshotId": "v1-838bfd35950d4a1a1a0b",
+  "manifestSha256": "a1604608968b188b086dda2cf9b67ef98fe09e9d0c7377b16294afdfeca15df7",
+  "corpusFileSha256": "32260c1582822a196091e2171f7a4d1071bd9ff391228f8a6b2838a3ca381a3f",
+  "corpusHash": "16c0964b86a6bb308a75da32332326c4b334426e48d7eb0483f1cb1948efb323",
+  "embeddingProfile": "6eea45bf7f87a13107b31974fc9aa981547998305bbc271f6a22616adf2468ec",
+  "sourceDocuments": 2304,
+  "indexedChunks": 3923,
+  "sourcePins": [
+    {
+      "service": "invoices",
+      "commitSha": "41f5f0b9976ecfd87916de3a568515da94de7c12",
+      "bundleSha256": "5aff95dae445964842f23797c104b1ae1e1ea936d30194ed44e835d3c6ac187d"
+    },
+    {
+      "service": "payments",
+      "commitSha": "4b8e375dbc5a0092b2ec88c0fd8a51ee59fdcee8",
+      "bundleSha256": "bf55c835beb7caa70db6d2d734fcac931b0ebdddaf90788cc26ee4ce1a95f969"
+    },
+    {
+      "service": "products",
+      "commitSha": "71f8a59f1d2cee84a90247de305901c6cb5dc7a6",
+      "bundleSha256": "3778159f7c3579610bfb0fd76c0068dbe11e7e7e547c0c2a7fe251ab3d548c53"
+    },
+    {
+      "service": "users",
+      "commitSha": "a654c3feb41dbb87bf1274743749007761cdf9dc",
+      "bundleSha256": "197edf5fd6b803dcd88ee2a68c5260d00d41a856672b8744404f69617c331160"
+    }
+  ],
+  "ingestionWarnings": 10,
+  "evaluation": {
+    "retrievalCases": "all",
+    "modelCases": [
+      "products-01",
+      "users-01",
+      "invoices-01",
+      "payments-01"
+    ]
+  },
+  "terraform": {
+    "app_images": {
+      "knowledge_api": "docker.io/mb0101/ecommerce-store-knowledge-assistant-api@sha256:f1b7ed6711e58944614b9d727db7d24e46be97ea5af6753543976e2e43c797b7",
+      "livedocs": "docker.io/mb0101/ecommerce-store-livedocs@sha256:5d43375f2d12132e8d45f8f53fb1f04079e43afcdf3a2094eaf1a604d0209f9f"
+    },
+    "knowledge_runtime_mode": "azure",
+    "knowledge_search_index": "knowledge-v1",
+    "knowledge_embedding_revision": "1",
+    "knowledge_models": {
+      "endpoint": "https://oai-ai-meeting-assistant-dev.openai.azure.com/openai/v1",
+      "chat_deployment": "gpt-6-luna",
+      "embedding_deployment": "text-embedding-3-large",
+      "embedding_dimensions": 1536
+    }
+  },
+  "deploymentApplied": false
+}
