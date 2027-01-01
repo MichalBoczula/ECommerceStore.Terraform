@@ -55,6 +55,10 @@ run "candidate_without_api_promotion" {
     )
     error_message = "Candidate deployment must provision identity and project access without switching the API."
   }
+  assert {
+    condition     = alltrue([for env in azurerm_container_app.app["qa"].template[0].container[0].env : env.name != "QA_PLANNING_V2_AGENT_VERSION"])
+    error_message = "Do not emit a v2 version unless explicitly enabled."
+  }
 }
 
 run "promote_tested_qa_version" {
@@ -73,6 +77,10 @@ run "promote_tested_qa_version" {
     } : anytrue([for env in azurerm_container_app.app["qa"].template[0].container[0].env : env.name == name && env.value == value])])
     error_message = "Pin the tested QA version and project."
   }
+  assert {
+    condition     = alltrue([for env in azurerm_container_app.app["qa"].template[0].container[0].env : env.name != "QA_PLANNING_V2_AGENT_VERSION"])
+    error_message = "Do not emit a v2 version unless explicitly enabled."
+  }
 }
 
 run "reject_other_project" {
@@ -81,6 +89,82 @@ run "reject_other_project" {
     qa_runtime = {
       foundry_project_endpoint = "https://synthetic.services.ai.azure.com/api/projects/other"
       foundry_agent_version    = "1"
+    }
+  }
+  expect_failures = [var.qa_runtime]
+}
+
+run "enable_v2_for_explicitly_tested_version" {
+  command = plan
+  variables {
+    qa_runtime = {
+      foundry_project_endpoint  = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+      foundry_agent_version     = "7"
+      planning_v2_agent_version = "7"
+    }
+  }
+  assert {
+    condition = alltrue([
+      for name in ["QA_FOUNDRY_AGENT_VERSION", "QA_PLANNING_V2_AGENT_VERSION"] :
+      one([for env in azurerm_container_app.app["qa"].template[0].container[0].env : env.value if env.name == name]) == "7"
+    ])
+    error_message = "Both QA version settings must use the exact tested Foundry version."
+  }
+  assert {
+    condition = alltrue([
+      for key in ["ba", "knowledge_api"] :
+      alltrue([for env in azurerm_container_app.app[key].template[0].container[0].env : env.name != "QA_PLANNING_V2_AGENT_VERSION"])
+    ])
+    error_message = "The planning v2 version belongs only to QA."
+  }
+}
+
+run "disable_v2_with_explicit_null" {
+  command = plan
+  variables {
+    qa_runtime = {
+      foundry_project_endpoint  = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+      foundry_agent_version     = "7"
+      planning_v2_agent_version = null
+    }
+  }
+  assert {
+    condition     = alltrue([for env in azurerm_container_app.app["qa"].template[0].container[0].env : env.name != "QA_PLANNING_V2_AGENT_VERSION"])
+    error_message = "Do not emit a v2 version unless explicitly enabled."
+  }
+}
+
+run "reject_mismatched_v2_version" {
+  command = plan
+  variables {
+    qa_runtime = {
+      foundry_project_endpoint  = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+      foundry_agent_version     = "7"
+      planning_v2_agent_version = "8"
+    }
+  }
+  expect_failures = [var.qa_runtime]
+}
+
+run "reject_empty_v2_version" {
+  command = plan
+  variables {
+    qa_runtime = {
+      foundry_project_endpoint  = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+      foundry_agent_version     = "7"
+      planning_v2_agent_version = ""
+    }
+  }
+  expect_failures = [var.qa_runtime]
+}
+
+run "reject_invalid_matching_versions" {
+  command = plan
+  variables {
+    qa_runtime = {
+      foundry_project_endpoint  = "https://synthetic.services.ai.azure.com/api/projects/store-dev"
+      foundry_agent_version     = "0"
+      planning_v2_agent_version = "0"
     }
   }
   expect_failures = [var.qa_runtime]
