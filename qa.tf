@@ -35,11 +35,12 @@ variable "qa_e2e_github_token" {
 }
 
 variable "qa_runtime" {
-  description = "Promote the QA API only after smoke testing an active hosted version."
+  description = "Pin a tested Foundry version for QA. Set planning_v2_agent_version to the same version only after v2 smoke tests."
   type = object({
-    foundry_project_endpoint = string
-    foundry_agent_name       = optional(string, "ecommerce-quality-assurance-hosted")
-    foundry_agent_version    = string
+    foundry_project_endpoint  = string
+    foundry_agent_name        = optional(string, "ecommerce-quality-assurance-hosted")
+    foundry_agent_version     = string
+    planning_v2_agent_version = optional(string)
   })
   default = null
 
@@ -53,12 +54,22 @@ variable "qa_runtime" {
     )
     error_message = "Use app_images.qa, the managed QA Hosted Agent project and name, and a tested positive version."
   }
+
+  validation {
+    condition = var.qa_runtime == null ? true : (
+      var.qa_runtime.planning_v2_agent_version == null ||
+      var.qa_runtime.planning_v2_agent_version == var.qa_runtime.foundry_agent_version
+    )
+    error_message = "Omit planning_v2_agent_version to disable v2 generation or set it to the tested foundry_agent_version."
+  }
 }
 
 locals {
-  qa_foundry_env = var.qa_runtime == null ? {} : {
+  qa_foundry_env = var.qa_runtime == null ? {} : merge({
     QA_FOUNDRY_PROJECT_ENDPOINT = trimsuffix(var.qa_runtime.foundry_project_endpoint, "/")
     QA_FOUNDRY_AGENT_NAME       = var.qa_runtime.foundry_agent_name
     QA_FOUNDRY_AGENT_VERSION    = var.qa_runtime.foundry_agent_version
-  }
+    }, var.qa_runtime.planning_v2_agent_version == null ? {} : {
+    QA_PLANNING_V2_AGENT_VERSION = var.qa_runtime.planning_v2_agent_version
+  })
 }
